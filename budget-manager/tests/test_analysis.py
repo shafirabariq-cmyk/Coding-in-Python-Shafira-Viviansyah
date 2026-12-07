@@ -4,6 +4,7 @@ Each test names the test case (TCxx) it checks."""
 from pathlib import Path
 import pytest
 
+from budget_manager.analysis import overview
 from budget_manager.loader import read_transactions_csv, split_valid_invalid
 from budget_manager.validation import validate_amount, validate_month
 
@@ -129,3 +130,52 @@ def test_loading_never_changes_the_file():  # TC10
     before = INVALID_FILE.read_bytes()
     load_invalid_sample()
     assert INVALID_FILE.read_bytes() == before
+
+
+# Analysis: overview per currency
+def make_valid_df(tmp_path, rows):
+    """Helper: write CSV rows under the header and return the valid DataFrame."""
+    path = tmp_path / "transactions.csv"
+    path.write_text(HEADER + rows)
+    valid_df, _ = split_valid_invalid(read_transactions_csv(path))
+    return valid_df
+
+
+def test_overview_totals(tmp_path):  # TC11 (required normal-summary test)
+    df = make_valid_df(tmp_path,
+                       "T001,2026-09-01,income,salary,1500.00,EUR\n"
+                       "T002,2026-09-02,expense,tuition,900.00,EUR\n"
+                       "T003,2026-09-04,expense,food,18.50,EUR\n")
+    result = overview(df)
+    assert len(result) == 1
+    eur = result.iloc[0]
+    assert eur["currency"] == "EUR"
+    assert eur["transactions"] == 3
+    assert eur["income"] == pytest.approx(1500.00)
+    assert eur["expenses"] == pytest.approx(918.50)
+    assert eur["balance"] == pytest.approx(581.50)
+
+
+def test_overview_never_adds_currencies_together(tmp_path):  # TC12
+    df = make_valid_df(tmp_path,
+                       "T001,2026-09-04,expense,food,18.50,EUR\n"
+                       "T002,2026-09-05,expense,shopping,250000.00,IDR\n")
+    result = overview(df).set_index("currency")
+    assert list(result.index) == ["EUR", "IDR"]
+    assert result.loc["EUR", "expenses"] == pytest.approx(18.50)
+    assert result.loc["IDR", "expenses"] == pytest.approx(250000.00)
+
+
+def test_overview_of_sample_file():  # TC01 sample, numbers checked by hand
+    valid_df, _ = split_valid_invalid(read_transactions_csv(DATA_DIR / "sample_transactions.csv"))
+    result = overview(valid_df).set_index("currency")
+    assert result.loc["EUR", "transactions"] == 17
+    assert result.loc["EUR", "balance"] == pytest.approx(950.30)
+    assert result.loc["USD", "balance"] == pytest.approx(-220.00)
+
+
+def test_overview_of_empty_data_has_no_rows(tmp_path):  # TC03 boundary
+    df = make_valid_df(tmp_path, "")
+    result = overview(df)
+    assert len(result) == 0
+    assert list(result.columns) == ["currency", "transactions", "income", "expenses", "balance"]
