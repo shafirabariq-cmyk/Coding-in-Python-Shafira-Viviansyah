@@ -62,6 +62,21 @@ def validate_date(text):
         raise ValueError("date must be a real date in YYYY-MM-DD format.")
 
 
+def validate_month(text):
+    """TC26. '2026-09' -> '2026-09'; ' 2026-09 ' -> '2026-09';
+    '2026-9', '2026-13', '2026-00', 'abc', '' -> rejected."""
+    value = text.strip()
+    is_shape_ok = (
+        len(value) == 7
+        and value[4] == "-"
+        and value[:4].isdigit()
+        and value[5:].isdigit()
+    )
+    if not is_shape_ok or not 1 <= int(value[5:]) <= 12:
+        raise ValueError("month must be YYYY-MM, e.g. 2026-09")
+    return value
+
+
 def validate_row(row):
     """Validate one row read from the CSV file (import boundary, AC15).
     Returns a clean transaction dict, or raises ValueError."""
