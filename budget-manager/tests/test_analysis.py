@@ -4,7 +4,7 @@ Each test names the test case (TCxx) it checks."""
 from pathlib import Path
 import pytest
 
-from budget_manager.loader import read_transactions_csv
+from budget_manager.loader import read_transactions_csv, split_valid_invalid
 from budget_manager.validation import validate_amount, validate_month
 
 DATA_DIR = Path(__file__).parent.parent / "data"
@@ -69,3 +69,63 @@ def test_file_without_header_is_rejected(tmp_path):  # TC28
     path.write_text("T001,2026-09-01,income,salary,1500.00,EUR\n")
     with pytest.raises(ValueError, match="Missing columns: id, date, kind, category, amount, currency"):
         read_transactions_csv(path)
+
+
+# Loader part B: row validation on data/invalid_transactions.csv
+INVALID_FILE = DATA_DIR / "invalid_transactions.csv"
+
+
+def load_invalid_sample():
+    """Helper: split the invalid sample file into (valid_df, invalid_df)."""
+    return split_valid_invalid(read_transactions_csv(INVALID_FILE))
+
+
+def test_invalid_file_keeps_only_valid_rows():  # TC05 (required invalid-data test)
+    valid_df, invalid_df = load_invalid_sample()
+    assert list(valid_df["id"]) == ["T101", "T116"]
+    assert len(invalid_df) == 14
+
+
+@pytest.mark.parametrize("tx_id, expected_reason", [
+    ("T102", "date must be a real date in YYYY-MM-DD format."),   # TC05
+    ("T103", "amount must be greater than 0."),                   # TC06
+    ("T104", "amount must be greater than 0."),                   # TC06
+    ("T105", "amount must be a number, e.g. 18.50."),             # TC07
+    ("T106", "amount must be a finite number."),                  # TC07
+    ("T107", "amount must be a finite number."),                  # TC07
+    ("T108", "kind must be income or expense."),                  # TC08
+    ("T109", "category must be one of: food, tuition, holiday, "
+             "shopping, electricity, salary, other."),            # TC08
+    ("T110", "currency must be one of: EUR, USD, IDR."),          # TC08
+    ("T115", "missing value for: date."),                         # TC21
+    ("X01", "id must look like T001."),                           # TC22
+    ("T01a", "id must look like T001."),                          # TC22
+])
+def test_each_invalid_row_has_its_reason(tx_id, expected_reason):
+    _, invalid_df = load_invalid_sample()
+    reasons = invalid_df.loc[invalid_df["id"] == tx_id, "reason"].tolist()
+    assert reasons == [expected_reason]
+
+
+def test_invalid_row_reports_file_line_number():  # TC05: header is line 1
+    _, invalid_df = load_invalid_sample()
+    assert invalid_df.loc[invalid_df["id"] == "T102", "row"].tolist() == [3]
+
+
+def test_all_rows_with_a_duplicated_id_are_rejected():  # TC09
+    valid_df, invalid_df = load_invalid_sample()
+    reasons = invalid_df.loc[invalid_df["id"] == "T120", "reason"].tolist()
+    assert reasons == ["duplicate id T120", "duplicate id T120"]
+    assert "T120" not in list(valid_df["id"])
+
+
+def test_case_and_spaces_are_normalised():  # TC24
+    valid_df, _ = load_invalid_sample()
+    row = valid_df[valid_df["id"] == "T116"].iloc[0]
+    assert (row["kind"], row["category"], row["currency"]) == ("expense", "food", "EUR")
+
+
+def test_loading_never_changes_the_file():  # TC10
+    before = INVALID_FILE.read_bytes()
+    load_invalid_sample()
+    assert INVALID_FILE.read_bytes() == before
