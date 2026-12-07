@@ -1,5 +1,7 @@
 """Boundary checks. Each function: raw text in -> clean value out, or ValueError
 with a message the user can act on. All rules live here, in one place."""
+
+import math
 from datetime import date
 
 from budget_manager.models import FIELDS
@@ -35,11 +37,14 @@ def validate_currency(text):
 
 
 def validate_amount(text):
-    """AC4. '18.50' -> 18.5; '0', '-5' -> rejected; 'abc', '' -> rejected."""
+    """AC4 + TC07. '18.50' -> 18.5; '0', '-5' -> rejected; 'abc', '' -> rejected;
+    'inf', 'nan' -> rejected (not finite)."""
     try:
         value = float(text)
     except ValueError:
         raise ValueError("amount must be a number, e.g. 18.50.")
+    if not math.isfinite(value):
+        raise ValueError("amount must be a finite number.")
     if value <= 0:
         raise ValueError("amount must be greater than 0.")
     return value
