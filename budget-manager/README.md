@@ -24,17 +24,35 @@ cp data/sample_transactions.csv data/transactions.csv
 uv run budget-manager
 ```
 
-The sample file deliberately contains invalid rows. On start-up the app reports each one and loads only the valid rows:
+## Sample data
 
-```
-Row 5: amount must be greater than 0.
-Row 6: category must be one of: food, tuition, holiday, shopping, electricity, salary, other.
-Row 7: amount must be a number, e.g. 18.50.
-Row 8: date must be a real date in YYYY-MM-DD format.
-Row 10: currency must be one of: EUR, USD, IDR.
-Row 11: kind must be income or expense.
-Loaded 5 transaction(s) from data/transactions.csv.
-```
+Two sample files are included in `data/`. Neither is ever modified by the app.
+
+**`data/sample_transactions.csv`**: 24 valid transactions (T001–T024):
+
+- two months: September and October 2026
+- income and expenses
+- seven categories: salary, tuition, food, shopping, electricity, holiday, other
+- three currencies: EUR, IDR, USD (USD appears only in October)
+
+**`data/invalid_transactions.csv`**: 16 rows covering the invalid cases. Each row tests one rule:
+
+| Row id | Problem | Expected reason |
+|---|---|---|
+| T102 | impossible date `2026-13-40` | date must be a real date in YYYY-MM-DD format. |
+| T103, T104 | amount `-3.00` and `0` | amount must be greater than 0. |
+| T105 | amount `abc` | amount must be a number, e.g. 18.50. |
+| T106, T107 | amount `inf` and `nan` | amount must be a finite number. |
+| T108 | kind `transfer` | kind must be income or expense. |
+| T109 | category `gym` | category must be one of: ... |
+| T110 | currency `GBP` | currency must be one of: EUR, USD, IDR. |
+| T120 (×2) | duplicate id | duplicate id T120 (both rows rejected) |
+| T115 | empty date | missing value for: date. |
+| X01, T01a | wrong id format | id must look like T001. |
+
+It also contains two valid rows: T101, and T116 (` EXPENSE `, `Food`, `eur`), which is accepted after trimming spaces and fixing letter case.
+
+The "Expected reason" column describes Release 2. The Release 1 loader still accepts `inf`/`nan` (T106, T107) and keeps the first T120 row.
 
 ## Example session
 
@@ -83,7 +101,8 @@ uv run pytest -v
 ```
 budget-manager/
 ├── README.md, DESIGN.md, AI_DISCLOSURE.md, ACCEPTANCE_CRITERIA.md
-├── data/sample_transactions.csv   # valid + invalid rows
+├── data/sample_transactions.csv   # 24 valid rows (Sep–Oct 2026, EUR/IDR/USD)
+├── data/invalid_transactions.csv  # 14 invalid + 2 valid rows, one case per rule
 ├── src/budget_manager/
 │   ├── models.py       # transaction schema, id generation
 │   ├── validation.py   # all input rules and error messages

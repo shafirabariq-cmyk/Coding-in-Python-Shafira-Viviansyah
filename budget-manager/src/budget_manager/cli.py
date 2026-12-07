@@ -1,5 +1,6 @@
 """Command-line interface: prompts and printing only. All rules live in
 validation.py, all calculations in services.py, all file work in storage.py."""
+import argparse
 from budget_manager import services, storage
 from budget_manager.validation import (
     CATEGORIES,
@@ -21,6 +22,50 @@ MENU = """
 4. Undo last transaction
 5. Quit"""
 
+def arg_type(validator):
+    """Reuse a validation.py function as an argparse type, keeping its error
+    message (argparse would otherwise replace it with a generic one)."""
+    def wrapper(text):
+        try:
+            return validator(text)
+        except ValueError as e:
+            raise argparse.ArgumentTypeError(str(e))
+    wrapper.__name__ = validator.__name__
+    return wrapper
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="budget-manager",
+        description="Manage income and expenses. Run without a command for the interactive menu.",
+    )
+
+    # Not required: no command -> interactive menu.
+    subparsers = parser.add_subparsers(dest="command")
+
+    # Command: budget-manager add
+    add_parser = subparsers.add_parser("add", help="Add a transaction")
+    add_parser.add_argument("--kind", type=arg_type(validate_kind), required=True,
+                            help="income or expense")
+    add_parser.add_argument("--category", type=arg_type(validate_category), required=True,
+                            help=", ".join(CATEGORIES))
+    add_parser.add_argument("--amount", type=arg_type(validate_amount), required=True,
+                            help="number greater than 0, e.g. 18.50")
+    add_parser.add_argument("--currency", type=arg_type(validate_currency), required=True,
+                            help=", ".join(CURRENCIES))
+    add_parser.add_argument("--date", type=arg_type(validate_date), default="",
+                            help="YYYY-MM-DD (default: today)")
+
+    # Command: budget-manager list
+    subparsers.add_parser("list", help="List transactions")
+
+    # Command: budget-manager report
+    subparsers.add_parser("report", help="Show the report")
+
+    # Command: budget-manager undo
+    subparsers.add_parser("undo", help="Undo last transaction")
+
+    return parser
 
 def ask(prompt, validator):
     """Keep asking until the validator accepts the input (no crash on bad input)."""
@@ -45,8 +90,7 @@ def add_flow(transactions):
     transaction = services.add_transaction(
         transactions, tx_date, kind, category, amount, currency
     )
-    storage.save_transactions(DATA_FILE, transactions)
-    print(f"Saved: {format_transaction(transaction)}")
+    save_and_report(transactions, transaction)
 
 
 def list_flow(transactions):
@@ -81,12 +125,37 @@ def undo_flow(transactions):
     print(f"Removed: {format_transaction(removed)}")
 
 
-def run():
+def save_and_report(transactions, transaction):
+    storage.save_transactions(DATA_FILE, transactions)
+    print(f"Saved: {format_transaction(transaction)}")
+
+
+def run(argv=None):
+    """Parse the command line, then dispatch. argv=None reads sys.argv;
+    tests can pass a list, e.g. run(["list"])."""
+    args = build_parser().parse_args(argv)
+
     transactions, errors = storage.load_transactions(DATA_FILE)
     for message in errors:
         print(message)
-    print(f"Loaded {len(transactions)} transaction(s) from {DATA_FILE}.")
 
+    if args.command == "add":
+        transaction = services.add_transaction(
+            transactions, args.date, args.kind, args.category, args.amount, args.currency
+        )
+        save_and_report(transactions, transaction)
+    elif args.command == "list":
+        list_flow(transactions)
+    elif args.command == "report":
+        report_flow(transactions)
+    elif args.command == "undo":
+        undo_flow(transactions)
+    else:
+        interactive(transactions)
+
+
+def interactive(transactions):
+    print(f"Loaded {len(transactions)} transaction(s) from {DATA_FILE}.")
     while True:
         print(MENU)
         choice = input("Choose: ").strip()

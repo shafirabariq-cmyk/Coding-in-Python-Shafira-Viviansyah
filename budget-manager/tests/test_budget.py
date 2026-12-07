@@ -102,3 +102,35 @@ def test_undo_is_persisted(tmp_path):  # Stretch: undo survives a reload
 
     reloaded, _ = storage.load_transactions(path)
     assert [t["id"] for t in reloaded] == ["T001"]
+
+
+# Command-line arguments (argparse) reuse the same validation rules
+from budget_manager.cli import build_parser
+
+
+def test_cli_add_arguments_are_normalized():  # AC5, AC6, AC7 via argparse
+    args = build_parser().parse_args(
+        ["add", "--kind", " Expense ", "--category", "Food",
+         "--amount", "18.50", "--currency", "eur", "--date", "2026-09-04"])
+    assert (args.command, args.kind, args.category, args.amount, args.currency, args.date) == \
+        ("add", "expense", "food", 18.5, "EUR", "2026-09-04")
+
+
+def test_cli_add_date_defaults_to_today():  # AC2 via argparse
+    from datetime import date
+    args = build_parser().parse_args(
+        ["add", "--kind", "income", "--category", "salary",
+         "--amount", "100", "--currency", "USD"])
+    assert args.date == date.today().isoformat()
+
+
+def test_cli_rejects_bad_amount_with_clear_message(capsys):  # AC4 via argparse
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(
+            ["add", "--kind", "expense", "--category", "food",
+             "--amount", "-5", "--currency", "EUR"])
+    assert "amount must be greater than 0." in capsys.readouterr().err
+
+
+def test_cli_no_command_means_interactive_menu():
+    assert build_parser().parse_args([]).command is None
