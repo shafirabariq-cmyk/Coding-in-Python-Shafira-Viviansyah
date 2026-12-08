@@ -269,6 +269,13 @@ uv run pytest -v
 
 Other tests cover a missing file, a missing column, a file without a header, an empty file, a month with no expenses (`0.00`), currencies never being added together, filters by month only and by category only, invalid `--month` values, refusing to overwrite the input file, and the input file staying byte-for-byte unchanged.
 
+## Interpretation
+
+- **Most of my EUR spending is tuition.** I paid 900.00 EUR tuition in September and again in October, so 1800.00 out of 2249.70 EUR (80.01%). Everything else together is less than 20%. Spending less on food or shopping would barely change my EUR balance.
+- **I spent more USD than I earned in October.** I got 100.00 USD and spent 320.00 USD on a holiday, so my USD balance for October is -220.00. My IDR balance was positive in both months (2,675,000.00 and 2,950,000.00), but that does not cover the USD gap, because the app does not convert between currencies.
+
+**Limitation:** the app has no currency conversion, so it cannot tell me if I was positive or negative overall in a month. Also, if an id appears twice in the file, both rows are left out, so the totals are too low until I fix the file.
+
 ## Project structure
 
 ```
