@@ -12,6 +12,7 @@ from budget_manager.analysis import (
     monthly_summary,
     overview,
 )
+from budget_manager.cli import run
 from budget_manager.export import export_reports
 from budget_manager.loader import read_transactions_csv, split_valid_invalid
 from budget_manager.validation import validate_amount, validate_month
@@ -359,3 +360,42 @@ def test_export_never_changes_the_original_file(tmp_path):  # TC10
     valid_df, _ = load_invalid_sample()
     export_reports(valid_df, INVALID_FILE, tmp_path / "reports")
     assert INVALID_FILE.read_bytes() == before
+
+
+# CLI: loading, error messages and exit codes
+SAMPLE_FILE = str(DATA_DIR / "sample_transactions.csv")
+
+
+def test_cli_missing_file_exits_with_clear_message(capsys):  # TC02
+    with pytest.raises(SystemExit) as exit_info:
+        run(["analyze", "data/does_not_exist.csv"])
+    assert exit_info.value.code == 1
+    assert "Error: File not found: data/does_not_exist.csv" in capsys.readouterr().err
+
+
+def test_cli_missing_column_exits_with_clear_message(tmp_path, capsys):  # TC04
+    path = tmp_path / "missing_col.csv"
+    path.write_text("id,date,kind,category,amount\nT001,2026-09-01,income,salary,100\n")
+    with pytest.raises(SystemExit) as exit_info:
+        run(["analyze", str(path)])
+    assert exit_info.value.code == 1
+    assert "Error: Missing columns: currency" in capsys.readouterr().err
+
+
+def test_cli_header_only_file(tmp_path, capsys):  # TC03
+    path = tmp_path / "empty.csv"
+    path.write_text(HEADER)
+    run(["analyze", str(path)])
+    assert "No transactions to analyse." in capsys.readouterr().out
+
+
+def test_cli_all_rows_invalid(tmp_path, capsys):  # TC23
+    path = tmp_path / "all_invalid.csv"
+    path.write_text(HEADER
+                    + "T102,2026-13-40,expense,food,10.00,EUR\n"
+                    + "T103,2026-09-05,expense,food,-3.00,EUR\n")
+    run(["analyze", str(path)])
+    out = capsys.readouterr().out
+    assert "Row 2 (T102): date must be a real date in YYYY-MM-DD format." in out
+    assert "Row 3 (T103): amount must be greater than 0." in out
+    assert "No valid transactions to analyse." in out

@@ -1,7 +1,10 @@
 """Command-line interface: prompts and printing only. All rules live in
-validation.py, all calculations in services.py, all file work in storage.py."""
+validation.py, calculations in services.py (Release 1) and analysis.py (Release 2),
+file work in storage.py, loader.py and export.py."""
 import argparse
-from budget_manager import services, storage
+import sys
+
+from budget_manager import analysis, export, loader, services, storage
 from budget_manager.validation import (
     CATEGORIES,
     CURRENCIES,
@@ -10,9 +13,11 @@ from budget_manager.validation import (
     validate_currency,
     validate_date,
     validate_kind,
+    validate_month,
 )
 
 DATA_FILE = "data/transactions.csv"
+ANALYSIS_COMMANDS = ("analyze", "filter", "export")
 
 MENU = """
 === Budget Manager ===
@@ -64,6 +69,24 @@ def build_parser():
 
     # Command: budget-manager undo
     subparsers.add_parser("undo", help="Undo last transaction")
+
+    # Release 2 commands: analyse any CSV file given on the command line
+    analyze_parser = subparsers.add_parser("analyze", help="Analyse a transactions CSV file")
+    analyze_parser.add_argument("file", help="path to the CSV file to analyse")
+
+    filter_parser = subparsers.add_parser(
+        "filter", help="Show the transactions of a year-month and/or category")
+    filter_parser.add_argument("file", help="path to the CSV file")
+    filter_parser.add_argument("--month", type=arg_type(validate_month),
+                               help="YYYY-MM, e.g. 2026-09")
+    filter_parser.add_argument("--category", type=arg_type(validate_category),
+                               help=", ".join(CATEGORIES))
+
+    export_parser = subparsers.add_parser(
+        "export", help="Export the monthly summary and expense ranking as CSV")
+    export_parser.add_argument("file", help="path to the CSV file")
+    export_parser.add_argument("--out-dir", default="reports",
+                               help="folder for the reports (default: reports)")
 
     return parser
 
@@ -130,10 +153,93 @@ def save_and_report(transactions, transaction):
     print(f"Saved: {format_transaction(transaction)}")
 
 
+def money_table(df):
+    """A DataFrame as text, every decimal number with two decimals."""
+    return df.to_string(index=False, float_format=lambda x: f"{x:.2f}")
+
+
+def print_invalid_rows(invalid_df):
+    """List every rejected row with its line number and reason (TC05-TC09)."""
+    if invalid_df.empty:
+        return
+    print(f"\nInvalid rows ({len(invalid_df)}), not analysed; the file is not changed:")
+    for row in invalid_df.itertuples():
+        print(f"  Row {row.row} ({row.id or 'no id'}): {row.reason}")
+
+
+def print_analysis(valid_df):
+    """Overview, monthly summary and expense ranking with shares (analyze command)."""
+    totals = analysis.overview(valid_df)
+    print("\nOverview (per currency)")
+    print(money_table(totals))
+    print("\nMonthly summary")
+    print(money_table(analysis.monthly_summary(valid_df)))
+
+    print("\nExpense ranking and share of expenses")
+    print("Denominator: total expenses in the same currency.")
+    ranking = analysis.expense_ranking(valid_df)
+    for currency, total in zip(totals["currency"], totals["expenses"]):
+        if total == 0:
+            print(f"\n{currency}: total expenses 0.00, share N/A")
+            continue
+        print(f"\n{currency}: total expenses {total:.2f}")
+        rows = ranking[ranking["currency"] == currency]
+        shown = rows.assign(
+            share=rows["percentage_of_currency_expenses"].map(analysis.format_percentage))
+        print(money_table(shown[["category", "total_expenses", "share"]]))
+
+
+def print_filtered(valid_df, month, category):
+    """Matching transactions and their totals per currency (filter command)."""
+    result = analysis.filter_transactions(valid_df, month=month, category=category)
+    if result.empty:
+        print("No transactions match the filter.")
+        return
+    shown = result.assign(date=result["date"].dt.strftime("%Y-%m-%d"))
+    print(f"\n{len(result)} transaction(s) match the filter:")
+    print(money_table(shown))
+    print("\nTotals (per currency)")
+    print(money_table(analysis.overview(result)))
+
+
+def run_analysis_command(args):
+    """analyze / filter / export: read the file, report invalid rows, then run the command.
+    Returns the exit code: 0 = done, 1 = error (message printed, no traceback)."""
+    try:
+        raw_df = loader.read_transactions_csv(args.file)
+        valid_df, invalid_df = loader.split_valid_invalid(raw_df)
+        print(f"Loaded {args.file}: {len(valid_df)} valid, {len(invalid_df)} invalid row(s).")
+        print_invalid_rows(invalid_df)
+        if raw_df.empty:
+            print("No transactions to analyse.")
+            return 0
+        if valid_df.empty:
+            print("No valid transactions to analyse.")
+            return 0
+
+        if args.command == "analyze":
+            print_analysis(valid_df)
+        elif args.command == "filter":
+            print_filtered(valid_df, args.month, args.category)
+        else:
+            for path in export.export_reports(valid_df, args.file, args.out_dir):
+                print(f"Saved: {path}")
+    except (FileNotFoundError, ValueError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def run(argv=None):
     """Parse the command line, then dispatch. argv=None reads sys.argv;
     tests can pass a list, e.g. run(["list"])."""
     args = build_parser().parse_args(argv)
+
+    if args.command in ANALYSIS_COMMANDS:
+        exit_code = run_analysis_command(args)
+        if exit_code != 0:
+            sys.exit(exit_code)
+        return
 
     transactions, errors = storage.load_transactions(DATA_FILE)
     for message in errors:
