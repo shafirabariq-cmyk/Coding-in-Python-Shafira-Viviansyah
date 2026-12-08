@@ -68,3 +68,19 @@ def format_percentage(value: float) -> str:
     if pd.isna(value):
         return "N/A"
     return f"{value:.2f}%"
+
+
+def filter_transactions(
+    df: pd.DataFrame, month: str | None = None, category: str | None = None
+) -> pd.DataFrame:
+    """Rows matching a year-month and/or a category (TC17, TC18, TC25).
+
+    `month` is 'YYYY-MM' and `category` is lowercase: both are checked by
+    validation.py before they get here. None means "do not filter on this".
+    """
+    mask = pd.Series(True, index=df.index)
+    if month is not None:
+        mask &= df["date"].dt.strftime("%Y-%m") == month
+    if category is not None:
+        mask &= df["category"] == category
+    return df[mask].reset_index(drop=True)

@@ -6,6 +6,7 @@ import pytest
 
 from budget_manager.analysis import (
     expense_ranking,
+    filter_transactions,
     format_percentage,
     monthly_summary,
     overview,
@@ -272,3 +273,46 @@ def test_currency_with_only_income_has_zero_denominator(tmp_path):  # TC16 bound
     ranking = expense_ranking(df)
     assert list(ranking["currency"]) == ["EUR"]
     assert ranking["percentage_of_currency_expenses"].tolist() == pytest.approx([100.0])
+
+
+# Analysis: filtered view by year-month and/or category
+def load_valid_sample():
+    """Helper: the 24 valid transactions of data/sample_transactions.csv."""
+    valid_df, _ = split_valid_invalid(read_transactions_csv(DATA_DIR / "sample_transactions.csv"))
+    return valid_df
+
+
+def test_filter_by_month_and_category():  # TC17 (required filter test)
+    result = filter_transactions(load_valid_sample(), month="2026-09", category="food")
+    assert list(result["id"]) == ["T003", "T004", "T007", "T012"]
+    totals = overview(result).set_index("currency")
+    assert totals.loc["EUR", "expenses"] == pytest.approx(54.30)
+    assert totals.loc["IDR", "expenses"] == pytest.approx(75000.00)
+
+
+def test_filter_by_month_only():  # TC25a
+    result = filter_transactions(load_valid_sample(), month="2026-10")
+    assert len(result) == 12
+    assert list(result["id"]) == [f"T{n:03d}" for n in range(13, 25)]
+    totals = overview(result).set_index("currency")
+    assert totals.loc["EUR", "income"] == pytest.approx(1500.00)
+    assert totals.loc["EUR", "expenses"] == pytest.approx(1092.00)
+    assert totals.loc["USD", "expenses"] == pytest.approx(320.00)
+
+
+def test_filter_by_category_only():  # TC25b
+    result = filter_transactions(load_valid_sample(), category="food")
+    assert len(result) == 8
+    totals = overview(result).set_index("currency")
+    assert totals.loc["EUR", "expenses"] == pytest.approx(130.20)
+    assert totals.loc["IDR", "expenses"] == pytest.approx(125000.00)
+
+
+def test_filter_with_no_match_is_empty_not_an_error():  # TC18 boundary
+    result = filter_transactions(load_valid_sample(), month="2027-01")
+    assert len(result) == 0
+    assert list(result.columns) == ["id", "date", "kind", "category", "amount", "currency"]
+
+
+def test_no_filter_returns_everything():  # TC25 boundary
+    assert len(filter_transactions(load_valid_sample())) == 24
