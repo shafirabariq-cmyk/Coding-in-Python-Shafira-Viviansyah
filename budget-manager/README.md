@@ -7,6 +7,7 @@ A command-line app for personal income and expenses.
 
 Amounts in different currencies are never added together: every total and every percentage is calculated separately for each currency.
 
+**Submitted commit:** `2d5fe83`
 ## Setup
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.14 or newer (as set in `pyproject.toml`). `uv sync` installs pandas and pytest.
