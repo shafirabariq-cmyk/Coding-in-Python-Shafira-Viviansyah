@@ -4,7 +4,7 @@ Each test names the test case (TCxx) it checks."""
 from pathlib import Path
 import pytest
 
-from budget_manager.analysis import overview
+from budget_manager.analysis import monthly_summary, overview
 from budget_manager.loader import read_transactions_csv, split_valid_invalid
 from budget_manager.validation import validate_amount, validate_month
 
@@ -179,3 +179,4 @@ def test_overview_of_empty_data_has_no_rows(tmp_path):  # TC03 boundary
     result = overview(df)
     assert len(result) == 0
     assert list(result.columns) == ["currency", "transactions", "income", "expenses", "balance"]
+

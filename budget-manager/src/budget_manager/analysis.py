@@ -19,3 +19,20 @@ def overview(df: pd.DataFrame) -> pd.DataFrame:
     })
     result["balance"] = result["income"] - result["expenses"]
     return result.reset_index()
+
+
+def monthly_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """Income, expenses and balance per year-month and currency (TC13, TC27).
+
+    Columns: year_month, currency, income, expenses, balance.
+    A month with no expenses shows 0, not a blank.
+    """
+    with_month = df.assign(year_month=df["date"].dt.strftime("%Y-%m"))
+    totals = (
+        with_month.groupby(["year_month", "currency", "kind"])["amount"].sum()
+        .unstack(fill_value=0)
+        .reindex(columns=["income", "expense"], fill_value=0)
+    )
+    result = totals.rename(columns={"expense": "expenses"})
+    result["balance"] = result["income"] - result["expenses"]
+    return result.reset_index().rename_axis(columns=None)
