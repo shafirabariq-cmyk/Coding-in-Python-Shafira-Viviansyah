@@ -399,3 +399,36 @@ def test_cli_all_rows_invalid(tmp_path, capsys):  # TC23
     assert "Row 2 (T102): date must be a real date in YYYY-MM-DD format." in out
     assert "Row 3 (T103): amount must be greater than 0." in out
     assert "No valid transactions to analyse." in out
+
+
+# CLI: analyze output
+def test_cli_analyze_sample_file(capsys):  # TC01
+    run(["analyze", SAMPLE_FILE])
+    out = capsys.readouterr().out
+    assert "24 valid, 0 invalid row(s)" in out
+    assert "Denominator: total expenses in the same currency." in out
+    assert "EUR: total expenses 2249.70" in out
+    assert "80.01%" in out                      # tuition share of EUR expenses
+    assert "IDR: total expenses 375000.00" in out
+    assert "-220.00" in out                     # USD balance in October
+
+
+def test_cli_shows_na_for_currency_without_expenses(tmp_path, capsys):  # TC16
+    path = tmp_path / "income_only_usd.csv"
+    path.write_text(HEADER
+                    + "T001,2026-09-01,income,salary,1500.00,USD\n"
+                    + "T002,2026-09-02,expense,food,40.00,EUR\n")
+    run(["analyze", str(path)])
+    out = capsys.readouterr().out
+    assert "USD: total expenses 0.00, share N/A" in out
+    assert "EUR: total expenses 40.00" in out
+    assert "nan" not in out.lower()
+
+
+def test_cli_analyze_invalid_sample_lists_reasons(capsys):  # TC05 via CLI
+    run(["analyze", str(INVALID_FILE)])
+    out = capsys.readouterr().out
+    assert "2 valid, 14 invalid row(s)" in out
+    assert "Row 3 (T102): date must be a real date in YYYY-MM-DD format." in out
+    assert "Row 12 (T120): duplicate id T120" in out
+    assert "Row 13 (T120): duplicate id T120" in out
