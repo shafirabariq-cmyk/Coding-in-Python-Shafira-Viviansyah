@@ -36,3 +36,25 @@ def monthly_summary(df: pd.DataFrame) -> pd.DataFrame:
     result = totals.rename(columns={"expense": "expenses"})
     result["balance"] = result["income"] - result["expenses"]
     return result.reset_index().rename_axis(columns=None)
+
+
+def expense_ranking(df: pd.DataFrame) -> pd.DataFrame:
+    """Total expenses per category, highest first, with each category's share (TC14, TC15).
+
+    Columns: currency, category, total_expenses, percentage_of_currency_expenses.
+    Denominator of the percentage: total expenses in the SAME currency.
+    The percentage is NaN (shown as N/A) if that denominator is zero.
+    """
+    expenses = df[df["kind"] == "expense"]
+    ranking = (
+        expenses.groupby(["currency", "category"])["amount"].sum()
+        .rename("total_expenses")
+        .reset_index()
+    )
+    currency_total = ranking.groupby("currency")["total_expenses"].transform("sum")
+    ranking["percentage_of_currency_expenses"] = (
+        ranking["total_expenses"] / currency_total * 100
+    ).where(currency_total > 0)
+    return ranking.sort_values(
+        ["currency", "total_expenses"], ascending=[True, False], ignore_index=True
+    )

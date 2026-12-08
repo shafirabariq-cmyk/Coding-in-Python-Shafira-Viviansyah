@@ -4,7 +4,7 @@ Each test names the test case (TCxx) it checks."""
 from pathlib import Path
 import pytest
 
-from budget_manager.analysis import monthly_summary, overview
+from budget_manager.analysis import expense_ranking, monthly_summary, overview
 from budget_manager.loader import read_transactions_csv, split_valid_invalid
 from budget_manager.validation import validate_amount, validate_month
 
@@ -212,3 +212,37 @@ def test_monthly_summary_of_sample_file():  # TC19 numbers, checked by hand
     assert first["income"] == pytest.approx(1700.00)
     assert first["expenses"] == pytest.approx(1157.70)
     assert first["balance"] == pytest.approx(542.30)
+
+
+# Analysis: expense ranking and category percentage
+def test_expense_ranking_sorted_high_to_low(tmp_path):  # TC14
+    df = make_valid_df(tmp_path,
+                       "T001,2026-09-01,income,salary,1500.00,EUR\n"
+                       "T002,2026-09-02,expense,food,50.00,EUR\n"
+                       "T003,2026-09-03,expense,tuition,900.00,EUR\n"
+                       "T004,2026-09-04,expense,shopping,30.00,EUR\n")
+    result = expense_ranking(df)
+    assert list(result["category"]) == ["tuition", "food", "shopping"]
+    assert list(result["total_expenses"]) == pytest.approx([900.00, 50.00, 30.00])
+    assert "salary" not in list(result["category"])
+
+
+def test_category_percentage_uses_currency_total(tmp_path):  # TC15
+    df = make_valid_df(tmp_path,
+                       "T001,2026-09-02,expense,tuition,900.00,EUR\n"
+                       "T002,2026-09-03,expense,food,100.00,EUR\n")
+    result = expense_ranking(df)
+    assert list(result["percentage_of_currency_expenses"]) == pytest.approx([90.0, 10.0])
+    assert result["percentage_of_currency_expenses"].sum() == pytest.approx(100.0)
+
+
+def test_expense_ranking_of_sample_file():  # TC19 numbers, checked by hand
+    valid_df, _ = split_valid_invalid(read_transactions_csv(DATA_DIR / "sample_transactions.csv"))
+    result = expense_ranking(valid_df)
+    assert len(result) == 9
+    first = result.iloc[0]
+    assert (first["currency"], first["category"]) == ("EUR", "tuition")
+    assert first["total_expenses"] == pytest.approx(1800.00)
+    assert first["percentage_of_currency_expenses"] == pytest.approx(80.01, abs=0.01)
+    shares = result.groupby("currency")["percentage_of_currency_expenses"].sum()
+    assert list(shares) == pytest.approx([100.0, 100.0, 100.0])
