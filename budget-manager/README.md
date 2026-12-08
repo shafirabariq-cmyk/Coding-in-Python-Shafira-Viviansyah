@@ -7,8 +7,6 @@ A command-line app for personal income and expenses.
 
 Amounts in different currencies are never added together: every total and every percentage is calculated separately for each currency.
 
-**Submitted commit:** `TODO: add the commit id before submitting`
-
 ## Setup
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.14 or newer (as set in `pyproject.toml`). `uv sync` installs pandas and pytest.
@@ -270,14 +268,6 @@ uv run pytest -v
 | Export / read-back | `test_export_then_read_back` (TC19) | both files exist, columns as above, values read back equal the in-memory report |
 
 Other tests cover a missing file, a missing column, a file without a header, an empty file, a month with no expenses (`0.00`), currencies never being added together, filters by month only and by category only, invalid `--month` values, refusing to overwrite the input file, and the input file staying byte-for-byte unchanged.
-
-## Interpretation
-
-TODO (Shafira): two numerical findings and one limitation, in your own words. Numbers you can use from `reports/`:
-
-- tuition is 80.01% of EUR expenses (1800.00 of 2249.70)
-- USD in October: income 100.00, expenses 320.00, balance -220.00
-- IDR balance is positive in both months (2675000.00 and 2950000.00)
 
 ## Project structure
 
