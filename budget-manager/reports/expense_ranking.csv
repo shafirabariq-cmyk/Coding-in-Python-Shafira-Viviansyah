@@ -1,0 +1,10 @@
+currency,category,total_expenses,percentage_of_currency_expenses
+EUR,tuition,1800.00,80.01
+EUR,food,130.20,5.79
+EUR,holiday,120.00,5.33
+EUR,shopping,105.00,4.67
+EUR,electricity,79.50,3.53
+EUR,other,15.00,0.67
+IDR,shopping,250000.00,66.67
+IDR,food,125000.00,33.33
+USD,holiday,320.00,100.00

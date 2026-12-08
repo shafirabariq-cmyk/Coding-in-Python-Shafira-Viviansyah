@@ -31,7 +31,7 @@ def monthly_summary(df: pd.DataFrame) -> pd.DataFrame:
     totals = (
         with_month.groupby(["year_month", "currency", "kind"])["amount"].sum()
         .unstack(fill_value=0)
-        .reindex(columns=["income", "expense"], fill_value=0)
+        .reindex(columns=["income", "expense"], fill_value=0).astype(float)
     )
     result = totals.rename(columns={"expense": "expenses"})
     result["balance"] = result["income"] - result["expenses"]

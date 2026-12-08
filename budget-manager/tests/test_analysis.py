@@ -471,3 +471,33 @@ def test_cli_filter_rejects_unknown_category(capsys):  # TC08 rule, filter side
         run(["filter", SAMPLE_FILE, "--category", "fod"])
     assert exit_info.value.code == 2
     assert "category must be one of" in capsys.readouterr().err
+
+
+# CLI: export command
+def test_cli_export_writes_both_reports(tmp_path, capsys):  # TC19 via CLI
+    out_dir = tmp_path / "reports"
+    run(["export", SAMPLE_FILE, "--out-dir", str(out_dir)])
+    out = capsys.readouterr().out
+    assert f"Saved: {out_dir / 'monthly_summary.csv'}" in out
+    assert f"Saved: {out_dir / 'expense_ranking.csv'}" in out
+    ranking_lines = (out_dir / "expense_ranking.csv").read_text().splitlines()
+    assert ranking_lines[1] == "EUR,tuition,1800.00,80.01"
+
+
+def test_cli_export_month_without_expenses_writes_zero(tmp_path):  # TC27 in the exported file
+    path = tmp_path / "income_only_month.csv"
+    path.write_text(HEADER + "T001,2026-11-01,income,salary,1500.00,EUR\n")
+    run(["export", str(path), "--out-dir", str(tmp_path / "reports")])
+    monthly_lines = (tmp_path / "reports" / "monthly_summary.csv").read_text().splitlines()
+    assert monthly_lines[1] == "2026-11,EUR,1500.00,0.00,1500.00"
+
+
+def test_cli_export_refuses_to_overwrite_input(tmp_path, capsys):  # TC20 via CLI
+    input_path = tmp_path / "monthly_summary.csv"
+    input_path.write_text(HEADER + "T001,2026-09-01,income,salary,1500.00,EUR\n")
+    before = input_path.read_bytes()
+    with pytest.raises(SystemExit) as exit_info:
+        run(["export", str(input_path), "--out-dir", str(tmp_path)])
+    assert exit_info.value.code == 1
+    assert "Error: Export would overwrite the input file" in capsys.readouterr().err
+    assert input_path.read_bytes() == before
