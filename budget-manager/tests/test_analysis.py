@@ -432,3 +432,42 @@ def test_cli_analyze_invalid_sample_lists_reasons(capsys):  # TC05 via CLI
     assert "Row 3 (T102): date must be a real date in YYYY-MM-DD format." in out
     assert "Row 12 (T120): duplicate id T120" in out
     assert "Row 13 (T120): duplicate id T120" in out
+
+
+# CLI: filter output
+def test_cli_filter_by_month_and_category(capsys):  # TC17
+    run(["filter", SAMPLE_FILE, "--month", "2026-09", "--category", "Food"])
+    out = capsys.readouterr().out
+    assert "4 transaction(s) match the filter" in out
+    for tx_id in ["T003", "T004", "T007", "T012"]:
+        assert tx_id in out
+    assert "T001" not in out
+    assert "54.30" in out
+    assert "75000.00" in out
+
+
+def test_cli_filter_totals_show_two_decimals(capsys):  # TC17 display
+    run(["filter", SAMPLE_FILE, "--month", "2026-09", "--category", "food"])
+    out = capsys.readouterr().out
+    eur_line = next(line for line in out.splitlines() if line.strip().startswith("EUR"))
+    assert eur_line.split() == ["EUR", "3", "0.00", "54.30", "-54.30"]
+
+
+def test_cli_filter_with_no_match(capsys):  # TC18
+    run(["filter", SAMPLE_FILE, "--month", "2027-01"])
+    assert "No transactions match the filter." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("month", ["2026-13", "2026-9"])
+def test_cli_filter_rejects_bad_month(month, capsys):  # TC26
+    with pytest.raises(SystemExit) as exit_info:
+        run(["filter", SAMPLE_FILE, "--month", month])
+    assert exit_info.value.code == 2
+    assert "month must be YYYY-MM, e.g. 2026-09" in capsys.readouterr().err
+
+
+def test_cli_filter_rejects_unknown_category(capsys):  # TC08 rule, filter side
+    with pytest.raises(SystemExit) as exit_info:
+        run(["filter", SAMPLE_FILE, "--category", "fod"])
+    assert exit_info.value.code == 2
+    assert "category must be one of" in capsys.readouterr().err

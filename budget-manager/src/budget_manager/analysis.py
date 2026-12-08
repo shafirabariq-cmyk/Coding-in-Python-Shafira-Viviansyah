@@ -10,7 +10,7 @@ def overview(df: pd.DataFrame) -> pd.DataFrame:
     Columns: currency, transactions, income, expenses, balance.
     """
     totals = df.groupby(["currency", "kind"])["amount"].sum().unstack(fill_value=0)
-    totals = totals.reindex(columns=["income", "expense"], fill_value=0)
+    totals = totals.reindex(columns=["income", "expense"], fill_value=0).astype(float)
 
     result = pd.DataFrame({
         "transactions": df.groupby("currency").size(),
