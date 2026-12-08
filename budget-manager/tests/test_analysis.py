@@ -4,7 +4,12 @@ Each test names the test case (TCxx) it checks."""
 from pathlib import Path
 import pytest
 
-from budget_manager.analysis import expense_ranking, monthly_summary, overview
+from budget_manager.analysis import (
+    expense_ranking,
+    format_percentage,
+    monthly_summary,
+    overview,
+)
 from budget_manager.loader import read_transactions_csv, split_valid_invalid
 from budget_manager.validation import validate_amount, validate_month
 
@@ -246,3 +251,24 @@ def test_expense_ranking_of_sample_file():  # TC19 numbers, checked by hand
     assert first["percentage_of_currency_expenses"] == pytest.approx(80.01, abs=0.01)
     shares = result.groupby("currency")["percentage_of_currency_expenses"].sum()
     assert list(shares) == pytest.approx([100.0, 100.0, 100.0])
+
+
+# Analysis: N/A when a currency has no expenses
+def test_percentage_is_shown_with_two_decimals():  # TC15, TC19 display
+    assert format_percentage(80.010668) == "80.01%"
+    assert format_percentage(90.0) == "90.00%"
+
+
+def test_missing_percentage_is_shown_as_na():  # TC16 boundary
+    assert format_percentage(float("nan")) == "N/A"
+
+
+def test_currency_with_only_income_has_zero_denominator(tmp_path):  # TC16 boundary
+    df = make_valid_df(tmp_path,
+                       "T001,2026-09-01,income,salary,1500.00,USD\n"
+                       "T002,2026-09-02,expense,food,40.00,EUR\n")
+    totals = overview(df).set_index("currency")
+    assert totals.loc["USD", "expenses"] == 0
+    ranking = expense_ranking(df)
+    assert list(ranking["currency"]) == ["EUR"]
+    assert ranking["percentage_of_currency_expenses"].tolist() == pytest.approx([100.0])

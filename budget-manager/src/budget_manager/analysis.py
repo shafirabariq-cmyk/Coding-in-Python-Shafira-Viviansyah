@@ -58,3 +58,13 @@ def expense_ranking(df: pd.DataFrame) -> pd.DataFrame:
     return ranking.sort_values(
         ["currency", "total_expenses"], ascending=[True, False], ignore_index=True
     )
+
+
+def format_percentage(value: float) -> str:
+    """Show a percentage for people: 80.010668 -> '80.01%'; NaN -> 'N/A' (TC16).
+
+    NaN means the denominator (total expenses in that currency) was zero.
+    """
+    if pd.isna(value):
+        return "N/A"
+    return f"{value:.2f}%"
