@@ -1,6 +1,61 @@
 # AI Disclosure
 
-I acknowledge the use of Claude (https://claude.ai, Anthropic) to plan and implement this practice project.
+## Release 2 (pandas analysis)
+
+I acknowledge the use of Claude Code (Anthropic, model Claude Opus 5.5, in VS Code) as a step-by-step tutor for Release 2.
+
+### What Claude generated or modified
+
+- **Code it proposed, which I added to the files myself, ran and debugged:**
+  - `src/budget_manager/validation.py`: the `math.isfinite` check in `validate_amount`, and `validate_month`
+  - `src/budget_manager/loader.py`: `read_transactions_csv`, `split_valid_invalid`
+  - `src/budget_manager/analysis.py`: `overview`, `monthly_summary`, `expense_ranking`, `format_percentage`, `filter_transactions`
+  - `src/budget_manager/export.py`: `export_reports`
+  - `src/budget_manager/cli.py`: the `analyze`, `filter` and `export` commands and their printing functions
+  - `tests/test_analysis.py`: the test code for my test cases
+- **Files Claude edited directly:**
+  - `data/sample_transactions.csv` and `data/invalid_transactions.csv`: only changed the separator from tabs to commas (the rows are mine)
+  - `README.md` and `DESIGN.md`: drafted from my results and decisions; I reviewed and edited them
+
+### Why I used it, and what I did myself
+
+I used Claude to learn pandas through this project one step at a time: for each step I first wrote or reviewed a failing test, then added the code, ran `pytest`, and committed. Things I did myself:
+
+- Wrote the test-case plan (TC01–TC29, `BudgetManager2_TestCase.csv`), including expected results. Claude reviewed it; I then added the missing cases it pointed out and made unclear expected results explicit.
+- Created both sample files and calculated their totals by hand before writing code (e.g. EUR expenses 2249.70, tuition 80.01%). Claude re-calculated them, and every number matched.
+- Decided the rules: reject every row of a duplicated id, reject a file without a header, keep error messages identical to `validation.py`, and document (not fix) the Release 1 limitation.
+- Checked Claude's suggestions against the course syllabus (Sessions 6, 13–14 and 17) before keeping the row-by-row validation with `validate_row`.
+- Debugged my own mistakes: files created in `__pycache__/` or the project root instead of `src/budget_manager/`, a missing dot in an import, a deleted `validate_date`, and a test pasted into the wrong file.
+
+### Prompts used include (translated from Indonesian)
+
+- "Guide me through the second assignment and do not make direct changes; explain from the objective."
+- "Help me make a step-by-step plan for Release 2."
+- "Guide me step by step from phase 0."
+- "Explain what `@pytest.mark.parametrize` means."
+- "If a file has no header, are the values mapped to the columns automatically?"
+
+### Two AI outputs I checked
+
+**1. `inf` and `nan` amounts**
+
+- **Input:** `validate_amount("inf")` and `validate_amount("nan")` (rows T106 and T107)
+- **Expected:** `ValueError: amount must be a finite number.`
+- **Actual (Release 1 code):** no error. The test failed with `DID NOT RAISE ValueError`, and the Release 1 loader accepted T106 and T107 as valid. Cause: `nan <= 0` is `False`, so the `amount <= 0` check let both through.
+- **Correction:** added `if not math.isfinite(value)` before the `> 0` check. The two tests now pass, and `analyze`, `add` and the Release 1 loader all reject the rows.
+
+**2. Zero totals printed as `0` instead of `0.00`**
+
+- **Input:** `uv run budget-manager filter data/sample_transactions.csv --month 2026-09 --category food`
+- **Expected:** totals row `EUR 3 0.00 54.30 -54.30`
+- **Actual:** `EUR 3 0 54.30 -54.30`. The income column was an integer column because `fill_value=0` filled it with the integer 0, so the two-decimal format did not apply. My test `test_cli_filter_totals_show_two_decimals` failed.
+- **Correction:** added `.astype(float)` after `reindex(..., fill_value=0)` in `overview`. A second test (`test_cli_export_month_without_expenses_writes_zero`, TC27) showed that `monthly_summary` needed the same fix, otherwise `monthly_summary.csv` would contain `0` for a month without expenses.
+
+
+
+## Release 1
+
+I acknowledge the use of Claude (https://claude.ai, Anthropic) to plan and implement Release 1.
 
 **How I used it**
 - To understand the brief and translate my own requirements (category list, rejecting unknown categories, supported currencies EUR/USD/IDR, separate balances per currency, today's date as default) into testable CLI acceptance criteria (`ACCEPTANCE_CRITERIA.md`).
