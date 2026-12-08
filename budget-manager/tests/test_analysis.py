@@ -180,3 +180,35 @@ def test_overview_of_empty_data_has_no_rows(tmp_path):  # TC03 boundary
     assert len(result) == 0
     assert list(result.columns) == ["currency", "transactions", "income", "expenses", "balance"]
 
+
+# Analysis: monthly summary per year-month and currency
+def test_monthly_summary_two_months(tmp_path):  # TC13
+    df = make_valid_df(tmp_path,
+                       "T001,2026-09-01,income,salary,1500.00,EUR\n"
+                       "T002,2026-09-02,expense,tuition,900.00,EUR\n"
+                       "T003,2026-10-01,income,salary,1500.00,EUR\n"
+                       "T004,2026-10-02,expense,tuition,400.00,EUR\n")
+    result = monthly_summary(df)
+    assert list(result.columns) == ["year_month", "currency", "income", "expenses", "balance"]
+    assert list(result["year_month"]) == ["2026-09", "2026-10"]
+    assert list(result["expenses"]) == pytest.approx([900.00, 400.00])
+    assert list(result["balance"]) == pytest.approx([600.00, 1100.00])
+
+
+def test_month_with_only_income_shows_zero_expenses(tmp_path):  # TC27 boundary
+    df = make_valid_df(tmp_path, "T001,2026-11-01,income,salary,1500.00,EUR\n")
+    row = monthly_summary(df).iloc[0]
+    assert row["year_month"] == "2026-11"
+    assert row["expenses"] == 0
+    assert row["balance"] == pytest.approx(1500.00)
+
+
+def test_monthly_summary_of_sample_file():  # TC19 numbers, checked by hand
+    valid_df, _ = split_valid_invalid(read_transactions_csv(DATA_DIR / "sample_transactions.csv"))
+    result = monthly_summary(valid_df)
+    assert len(result) == 5
+    first = result.iloc[0]
+    assert (first["year_month"], first["currency"]) == ("2026-09", "EUR")
+    assert first["income"] == pytest.approx(1700.00)
+    assert first["expenses"] == pytest.approx(1157.70)
+    assert first["balance"] == pytest.approx(542.30)
