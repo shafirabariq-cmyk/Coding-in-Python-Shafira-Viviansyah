@@ -2,6 +2,7 @@
 Each test names the test case (TCxx) it checks."""
 
 from pathlib import Path
+import pandas as pd   
 import pytest
 
 from budget_manager.analysis import (
@@ -11,6 +12,7 @@ from budget_manager.analysis import (
     monthly_summary,
     overview,
 )
+from budget_manager.export import export_reports
 from budget_manager.loader import read_transactions_csv, split_valid_invalid
 from budget_manager.validation import validate_amount, validate_month
 
@@ -316,3 +318,44 @@ def test_filter_with_no_match_is_empty_not_an_error():  # TC18 boundary
 
 def test_no_filter_returns_everything():  # TC25 boundary
     assert len(filter_transactions(load_valid_sample())) == 24
+
+
+# Export: monthly summary and expense ranking as CSV files
+def test_export_then_read_back(tmp_path):  # TC19 (required export/read-back test)
+    valid_df = load_valid_sample()
+    out_dir = tmp_path / "reports"  # does not exist yet: export must create it
+    paths = export_reports(valid_df, DATA_DIR / "sample_transactions.csv", out_dir)
+    assert [path.name for path in paths] == ["monthly_summary.csv", "expense_ranking.csv"]
+
+    monthly = pd.read_csv(out_dir / "monthly_summary.csv")
+    assert list(monthly.columns) == ["year_month", "currency", "income", "expenses", "balance"]
+    assert len(monthly) == 5
+    assert list(monthly["balance"]) == pytest.approx(list(monthly_summary(valid_df)["balance"]))
+    first_line = (out_dir / "monthly_summary.csv").read_text().splitlines()[1]
+    assert first_line == "2026-09,EUR,1700.00,1157.70,542.30"
+
+    ranking = pd.read_csv(out_dir / "expense_ranking.csv")
+    assert list(ranking.columns) == ["currency", "category",
+                                     "total_expenses", "percentage_of_currency_expenses"]
+    assert len(ranking) == 9
+    expected_shares = list(expense_ranking(valid_df)["percentage_of_currency_expenses"])
+    assert list(ranking["percentage_of_currency_expenses"]) == pytest.approx(expected_shares, abs=0.01)
+
+
+def test_export_refuses_to_overwrite_the_input(tmp_path):  # TC20
+    input_path = tmp_path / "monthly_summary.csv"
+    input_path.write_text(HEADER + "T001,2026-09-01,income,salary,1500.00,EUR\n")
+    before = input_path.read_bytes()
+    valid_df, _ = split_valid_invalid(read_transactions_csv(input_path))
+
+    with pytest.raises(ValueError, match="Export would overwrite the input file"):
+        export_reports(valid_df, input_path, tmp_path)
+    assert input_path.read_bytes() == before
+    assert not (tmp_path / "expense_ranking.csv").exists()
+
+
+def test_export_never_changes_the_original_file(tmp_path):  # TC10
+    before = INVALID_FILE.read_bytes()
+    valid_df, _ = load_invalid_sample()
+    export_reports(valid_df, INVALID_FILE, tmp_path / "reports")
+    assert INVALID_FILE.read_bytes() == before
